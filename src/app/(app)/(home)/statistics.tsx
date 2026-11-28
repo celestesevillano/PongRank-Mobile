@@ -8,6 +8,7 @@ import Svg, { Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'rea
 
 import { CardLighting } from '@/components/common/card-lighting';
 import { ScreenState } from '@/components/common/screen-state';
+import { CoachInsightsCard } from '@/components/statistics/coach-insights-card';
 import { RatingChart, signedRating, STAT_CYAN } from '@/components/statistics/rating-chart';
 import { Brand, MaxContentWidth, Spacing } from '@/constants/theme';
 import { usePlan } from '@/context/plan';
@@ -61,6 +62,8 @@ function UnverifiedPlan() {
 }
 
 function StatisticsScreen({ playerId, sessionRating }: { playerId: number; sessionRating: number }) {
+  const { plan } = usePlan();
+  const hasCoachAccess = plan?.plan === 'PRO' || plan?.plan === 'ENTERPRISE';
   const [period, setPeriod] = useState<StatisticsPeriod>('Mes');
   const { width, height, fontScale } = useWindowDimensions();
   const compact = height <= 720 && fontScale <= 1.2;
@@ -205,6 +208,7 @@ function StatisticsScreen({ playerId, sessionRating }: { playerId: number; sessi
               )}
             </View>
 
+            {hasCoachAccess ? <CoachInsightsCard playerId={playerId} /> : null}
           </>
         ) : null}
       </ScrollView>
