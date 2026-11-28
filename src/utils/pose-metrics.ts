@@ -10,7 +10,7 @@ const SHOULDER_WIDTH_METERS = 0.4;
 const MAX_FRAME_GAP_MS = 400;
 export const SWING_VELOCITY_LIMIT = 50;
 
-const IDEAL_KNEE = { min: 115, max: 160 };
+const IDEAL_KNEE = { min: 120, max: 150 };
 const GOOD_CHECK = 0.85;
 const IDEAL_STANCE_RATIO = { min: 1.2, max: 1.9 };
 const MAX_SHOULDER_TILT = 8;
@@ -26,7 +26,7 @@ export type PostureAnalysis = {
   issues: string[];
 };
 
-const WEIGHTS: Record<PostureCheck, number> = { knees: 0.2, stance: 0.25, balance: 0.25, arms: 0.3 };
+const WEIGHTS: Record<PostureCheck, number> = { knees: 0.35, stance: 0.25, balance: 0.2, arms: 0.2 };
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const visible = (...points: PoseLandmark[]) => points.every((point) => point && point.visibility >= MIN_VISIBILITY);
@@ -101,13 +101,13 @@ export function analyzePosture(frame: PoseFrame, size: FrameSize): PostureAnalys
   const score = (Object.keys(WEIGHTS) as PostureCheck[]).reduce((total, key) => total + checks[key] * WEIGHTS[key], 0) * 100;
   const advice: Record<PostureCheck, string> = {
     knees: kneeAngle > IDEAL_KNEE.max
-      ? `Flexiona más las rodillas: vas en ${Math.round(kneeAngle)}°, apunta a unos 140°`
-      : `Sube un poco, estás muy agachado: ${Math.round(kneeAngle)}°`,
+      ? 'Flexiona más las rodillas'
+      : 'Sube un poco, estás muy agachado',
     stance: stanceRatio === null
       ? 'Que se vean tus dos pies para medir tu apertura'
       : stanceRatio < IDEAL_STANCE_RATIO.min ? 'Abre más los pies, algo más que el ancho de hombros' : 'Junta un poco los pies, estás muy abierto',
     balance: shoulderTilt > MAX_SHOULDER_TILT
-      ? `Nivela los hombros: uno está ${Math.round(shoulderTilt)}° más alto`
+      ? 'Nivela los hombros'
       : 'Centra la cabeza sobre la cadera y reparte el peso',
     arms: wrists.length ? 'Sube la paleta delante del cuerpo, a la altura de la cintura' : 'Que se vea tu mano de la paleta',
   };
