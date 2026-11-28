@@ -1,9 +1,10 @@
-import { Send } from 'lucide-react-native';
+import { Maximize2, Send } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AuthButton } from '@/components/auth/auth-button';
 import { matchArt, MatchResult } from '@/components/matches/match-ui';
+import { TableMode } from '@/components/matches/table-mode';
 import { Brand, Spacing } from '@/constants/theme';
 import type { LiveMatchState } from '@/services/matches.service';
 import type { SetScore } from '@/types/api';
@@ -20,6 +21,7 @@ export function LiveScoreboard({ state, opponentName, player1IsMe, busy, submitt
   onSubmit: (sets: SetScore[]) => void;
 }) {
   const [reviewing, setReviewing] = useState(false);
+  const [tableMode, setTableMode] = useState(false);
   const sets = state.completedSets;
   const won = setsWon(sets);
   const mySets = player1IsMe ? won.player1 : won.player2;
@@ -37,6 +39,9 @@ export function LiveScoreboard({ state, opponentName, player1IsMe, busy, submitt
   const mine = <ScoreColumn label="Tú" value={player1IsMe ? first : second} disabled={busy || submitting || state.finished} onAdd={onPoint} />;
   const rival = <ScoreColumn label={opponentName} value={player1IsMe ? second : first} />;
   return <View style={styles.container}>
+    {!state.finished && <AuthButton label="Modo mesa" icon={Maximize2} variant="secondary" onPress={() => setTableMode(true)} />}
+    {tableMode && <TableMode state={state} opponentName={opponentName} player1IsMe={player1IsMe} busy={busy || submitting}
+      onPoint={onPoint} onUndo={onUndo} onClose={() => setTableMode(false)} />}
     <Text style={styles.sets}>Sets · {mySets}–{rivalSets}</Text>
     <View style={styles.previous}>{sets.map((set) => <Text key={set.setNumber} style={styles.previousSet}>
       Set {set.setNumber} · {set.scorePlayer1}–{set.scorePlayer2}
