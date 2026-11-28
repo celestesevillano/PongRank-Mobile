@@ -14,6 +14,8 @@ import { MatchCard } from '@/components/matches/match-card';
 import { Brand, Spacing } from '@/constants/theme';
 import { useSession } from '@/context/session';
 import { useFetch } from '@/hooks/use-fetch';
+import { useRealtime } from '@/hooks/use-realtime';
+import { matchChannels } from '@/services/realtime';
 import { usePaginated } from '@/hooks/use-paginated';
 import { matchesService } from '@/services/matches.service';
 
@@ -40,6 +42,7 @@ export default function MatchesScreen() {
 function ActiveMatches({ playerId }: { playerId: number }) {
   const { data, loading, error, refetch } = useFetch((signal) => matchesService.active(playerId, signal), [playerId]);
   useFocusEffect(useCallback(() => { refetch(); }, [refetch]));
+  useRealtime([matchChannels.invitation(playerId), matchChannels.joined(playerId), matchChannels.scoreProposed(playerId)], refetch);
 
   return <>
     {loading || error

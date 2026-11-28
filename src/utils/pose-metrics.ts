@@ -102,15 +102,23 @@ export function analyzePosture(frame: PoseFrame, size: FrameSize): PostureAnalys
   return { score: Math.round(score), kneeAngle, shoulderRotation: shoulderRotation(frame), checks, weakest };
 }
 
-export function wristSpeed(previous: PoseFrame, current: PoseFrame, size: FrameSize, shoulderWidth: number) {
+export type WristMotion = { speed: number; dx: number; dy: number };
+
+export function wristMotion(previous: PoseFrame, current: PoseFrame, size: FrameSize, shoulderWidth: number): WristMotion | null {
   const elapsedMs = current.timestamp - previous.timestamp;
   if (elapsedMs <= 0 || elapsedMs > MAX_FRAME_GAP_MS || shoulderWidth < 1) return null;
   const metersPerPixel = SHOULDER_WIDTH_METERS / shoulderWidth;
 
-  const speeds = [L.leftWrist, L.rightWrist]
+  const motions = [L.leftWrist, L.rightWrist]
     .filter((index) => [previous.landmarks[index], current.landmarks[index]].every((point) => point && point.visibility >= MIN_WRIST_VISIBILITY))
-    .map((index) => (distance(toPixels(previous.landmarks[index], size), toPixels(current.landmarks[index], size)) * metersPerPixel) / (elapsedMs / 1000));
-  return speeds.length ? clamp(Math.max(...speeds), 0, SWING_VELOCITY_LIMIT) : null;
+    .map((index) => {
+      const from = toPixels(previous.landmarks[index], size);
+      const to = toPixels(current.landmarks[index], size);
+      const dx = (to.x - from.x) * metersPerPixel;
+      const dy = (to.y - from.y) * metersPerPixel;
+      return { speed: clamp(Math.hypot(dx, dy) / (elapsedMs / 1000), 0, SWING_VELOCITY_LIMIT), dx, dy };
+    });
+  return motions.length ? motions.reduce((fastest, motion) => (motion.speed > fastest.speed ? motion : fastest)) : null;
 }
 
 const TIPS: Record<PostureCheck, string> = {

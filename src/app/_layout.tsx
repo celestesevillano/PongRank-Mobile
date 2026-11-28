@@ -3,6 +3,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 
+import { MatchNotifications } from '@/components/match-notifications';
 import { SessionProvider, useSession } from '@/context/session';
 import { ToastProvider } from '@/context/toast';
 
@@ -41,6 +42,7 @@ export default function RootLayout() {
       <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
         <ToastProvider>
           <RootNavigator />
+          <MatchNotifications />
         </ToastProvider>
       </ThemeProvider>
     </SessionProvider>

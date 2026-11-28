@@ -20,6 +20,8 @@ import { Brand, Spacing } from '@/constants/theme';
 import { useSession } from '@/context/session';
 import { useToast } from '@/context/toast';
 import { useFetch } from '@/hooks/use-fetch';
+import { useRealtime } from '@/hooks/use-realtime';
+import { matchChannels } from '@/services/realtime';
 import { useMatchAddress } from '@/hooks/use-match-address';
 import { matchesService } from '@/services/matches.service';
 import { tournamentsService } from '@/services/tournaments.service';
@@ -33,7 +35,9 @@ const toMatches = () => router.replace('/matches');
 export default function MatchDetailScreen() {
   const { id, origin, place } = useLocalSearchParams<{ id: string; origin?: string; place?: string }>();
   const matchId = Number(id);
+  const { player: me } = useSession();
   const { data, loading, error, refetch } = useFetch((signal) => matchesService.get(matchId, signal), [matchId]);
+  useRealtime(me ? [matchChannels.match(matchId), matchChannels.joined(me.id), matchChannels.scoreProposed(me.id)] : [matchChannels.match(matchId)], refetch);
   const awaitingChange = (data?.status === 'CREATED' && (!data.player2 || !!data.tournamentId)) || data?.status === 'PROPOSED_P1' || data?.status === 'PROPOSED_P2';
   useFocusEffect(useCallback(() => {
     if (!awaitingChange) return;
