@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { PoseFrame } from '@/types/pose';
-import { analyzePosture, postureTip, shoulderWidthPixels, wristSpeed, type FrameSize } from '@/utils/pose-metrics';
+import { analyzePosture, postureTip, shoulderWidthPixels, wristMotion, type FrameSize } from '@/utils/pose-metrics';
 
 const LIVE_REFRESH_MS = 250;
 const SMOOTHING = 0.3;
 const SCALE_TRACKING = 0.1;
 const MAX_SCALE_UPDATE = 0.25;
 const SWING_THRESHOLD = 1.2;
-const MIN_MS_BETWEEN_SWINGS = 600;
+const SWING_RELEASE = 0.6;
+const MIN_SWING_DISTANCE = 0.15;
+const RETURN_WINDOW_MS = 1200;
+const REVERSAL_DOT = -0.3;
 
 export type LiveMetrics = {
   postureScore: number | null;
@@ -28,9 +31,38 @@ export type SessionSummary = {
   analyzedFrames: number;
 };
 
-type Totals = { posture: number[]; knee: number[]; rotation: number[]; swingPeak: number; swings: number; lastSwingAt: number | null };
+type Direction = { x: number; y: number };
+type Stroke = { dx: number; dy: number };
+type CountedSwing = { endedAt: number; direction: Direction; returned: boolean };
+type Totals = {
+  posture: number[];
+  knee: number[];
+  rotation: number[];
+  swingPeak: number;
+  swings: number;
+  stroke: Stroke | null;
+  lastSwing: CountedSwing | null;
+};
 
-const emptyTotals = (): Totals => ({ posture: [], knee: [], rotation: [], swingPeak: 0, swings: 0, lastSwingAt: null });
+const emptyTotals = (): Totals => ({ posture: [], knee: [], rotation: [], swingPeak: 0, swings: 0, stroke: null, lastSwing: null });
+
+function closeStroke(current: Totals, endedAt: number) {
+  const stroke = current.stroke;
+  current.stroke = null;
+  if (!stroke) return;
+  const length = Math.hypot(stroke.dx, stroke.dy);
+  if (length < MIN_SWING_DISTANCE) return;
+  const direction = { x: stroke.dx / length, y: stroke.dy / length };
+  const last = current.lastSwing;
+  const isReturn = last !== null && !last.returned && endedAt - last.endedAt <= RETURN_WINDOW_MS
+    && direction.x * last.direction.x + direction.y * last.direction.y <= REVERSAL_DOT;
+  if (isReturn) {
+    last.returned = true;
+    return;
+  }
+  current.swings += 1;
+  current.lastSwing = { endedAt, direction, returned: false };
+}
 const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 const round1 = (value: number) => Math.round(value * 10) / 10;
 const INITIAL_LIVE: LiveMetrics = { postureScore: null, kneeAngle: null, swingPeak: 0, swings: 0, tip: 'Aléjate hasta que se vean tus pies' };
@@ -56,7 +88,10 @@ export function useCoachAnalysis(active: boolean) {
   }, []);
 
   useEffect(() => {
-    if (!active) previous.current = null;
+    if (!active) {
+      previous.current = null;
+      totals.current.stroke = null;
+    }
   }, [active]);
 
   const onFrame = useCallback((frame: PoseFrame, size: FrameSize) => {
@@ -72,13 +107,15 @@ export function useCoachAnalysis(active: boolean) {
     }
     const last = previous.current;
     if (last && scale.current) {
-      const speed = wristSpeed(last, frame, size, scale.current);
-      if (speed !== null) {
-        current.swingPeak = Math.max(current.swingPeak, speed);
-        const rested = current.lastSwingAt === null || frame.timestamp - current.lastSwingAt >= MIN_MS_BETWEEN_SWINGS;
-        if (speed >= SWING_THRESHOLD && rested) {
-          current.swings += 1;
-          current.lastSwingAt = frame.timestamp;
+      const motion = wristMotion(last, frame, size, scale.current);
+      if (motion) {
+        current.swingPeak = Math.max(current.swingPeak, motion.speed);
+        if (motion.speed >= SWING_THRESHOLD) {
+          current.stroke = current.stroke ?? { dx: 0, dy: 0 };
+          current.stroke.dx += motion.dx;
+          current.stroke.dy += motion.dy;
+        } else if (motion.speed < SWING_RELEASE) {
+          closeStroke(current, frame.timestamp);
         }
       }
     }
