@@ -11,6 +11,7 @@ const MAX_FRAME_GAP_MS = 400;
 export const SWING_VELOCITY_LIMIT = 50;
 
 const IDEAL_KNEE = { min: 120, max: 150 };
+const GOOD_CHECK = 0.85;
 const IDEAL_STANCE_RATIO = { min: 1.2, max: 1.9 };
 const MAX_SHOULDER_TILT = 8;
 const MAX_HEAD_OFFSET_RATIO = 0.35;
@@ -22,7 +23,7 @@ export type PostureAnalysis = {
   kneeAngle: number | null;
   shoulderRotation: number | null;
   checks: Record<PostureCheck, number>;
-  weakest: PostureCheck;
+  issues: string[];
 };
 
 const WEIGHTS: Record<PostureCheck, number> = { knees: 0.35, stance: 0.25, balance: 0.2, arms: 0.2 };
@@ -83,9 +84,10 @@ export function analyzePosture(frame: PoseFrame, size: FrameSize): PostureAnalys
     ? midpoint(toPixels(landmarks[L.leftHip], size), toPixels(landmarks[L.rightHip], size))
     : null;
 
-  const stance = visible(landmarks[L.leftAnkle], landmarks[L.rightAnkle])
-    ? rangeScore(distance(toPixels(landmarks[L.leftAnkle], size), toPixels(landmarks[L.rightAnkle], size)) / shoulderWidth, IDEAL_STANCE_RATIO, 0.8)
-    : 0;
+  const stanceRatio = visible(landmarks[L.leftAnkle], landmarks[L.rightAnkle])
+    ? distance(toPixels(landmarks[L.leftAnkle], size), toPixels(landmarks[L.rightAnkle], size)) / shoulderWidth
+    : null;
+  const stance = stanceRatio === null ? 0 : rangeScore(stanceRatio, IDEAL_STANCE_RATIO, 0.8);
 
   const tilt = Math.abs((Math.atan2(rightShoulder.y - leftShoulder.y, rightShoulder.x - leftShoulder.x) * 180) / Math.PI);
   const shoulderTilt = Math.min(tilt, 180 - tilt);
@@ -97,9 +99,24 @@ export function analyzePosture(frame: PoseFrame, size: FrameSize): PostureAnalys
 
   const checks: Record<PostureCheck, number> = { knees: rangeScore(kneeAngle, IDEAL_KNEE, 30), stance, balance, arms };
   const score = (Object.keys(WEIGHTS) as PostureCheck[]).reduce((total, key) => total + checks[key] * WEIGHTS[key], 0) * 100;
-  const weakest = (Object.keys(checks) as PostureCheck[]).reduce((worst, key) => (checks[key] < checks[worst] ? key : worst), 'knees');
+  const advice: Record<PostureCheck, string> = {
+    knees: kneeAngle > IDEAL_KNEE.max
+      ? 'Flexiona más las rodillas'
+      : 'Sube un poco, estás muy agachado',
+    stance: stanceRatio === null
+      ? 'Que se vean tus dos pies para medir tu apertura'
+      : stanceRatio < IDEAL_STANCE_RATIO.min ? 'Abre más los pies, algo más que el ancho de hombros' : 'Junta un poco los pies, estás muy abierto',
+    balance: shoulderTilt > MAX_SHOULDER_TILT
+      ? 'Nivela los hombros'
+      : 'Centra la cabeza sobre la cadera y reparte el peso',
+    arms: wrists.length ? 'Sube la paleta delante del cuerpo, a la altura de la cintura' : 'Que se vea tu mano de la paleta',
+  };
+  const issues = (Object.keys(checks) as PostureCheck[])
+    .filter((key) => checks[key] < GOOD_CHECK)
+    .sort((a, b) => checks[a] - checks[b])
+    .map((key) => advice[key]);
 
-  return { score: Math.round(score), kneeAngle, shoulderRotation: shoulderRotation(frame), checks, weakest };
+  return { score: Math.round(score), kneeAngle, shoulderRotation: shoulderRotation(frame), checks, issues };
 }
 
 export type WristMotion = { speed: number; dx: number; dy: number };
@@ -121,15 +138,8 @@ export function wristMotion(previous: PoseFrame, current: PoseFrame, size: Frame
   return motions.length ? motions.reduce((fastest, motion) => (motion.speed > fastest.speed ? motion : fastest)) : null;
 }
 
-const TIPS: Record<PostureCheck, string> = {
-  knees: 'Flexiona un poco más las rodillas',
-  stance: 'Separa los pies algo más que el ancho de hombros',
-  balance: 'Centra el peso y nivela los hombros',
-  arms: 'Sube la mano de la paleta delante del cuerpo',
-};
-
-export function postureTip(analysis: PostureAnalysis | null) {
+export function postureTip(analysis: PostureAnalysis | null, rotation = 0) {
   if (!analysis) return 'Aléjate hasta que se vean tus pies';
-  if (analysis.checks[analysis.weakest] >= 0.85) return '¡Buena posición! Mantenla y golpea';
-  return TIPS[analysis.weakest];
+  if (analysis.issues.length === 0) return '¡Buena posición! Mantenla y golpea';
+  return analysis.issues[rotation % analysis.issues.length];
 }

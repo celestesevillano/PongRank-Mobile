@@ -12,6 +12,7 @@ const SWING_RELEASE = 0.6;
 const MIN_SWING_DISTANCE = 0.15;
 const RETURN_WINDOW_MS = 1200;
 const REVERSAL_DOT = -0.3;
+const TIP_ROTATION_MS = 4500;
 
 export type LiveMetrics = {
   postureScore: number | null;
@@ -134,7 +135,7 @@ export function useCoachAnalysis(active: boolean) {
       kneeAngle: smoothed.current.knee === null ? null : Math.round(smoothed.current.knee),
       swingPeak: round1(current.swingPeak),
       swings: current.swings,
-      tip: postureTip(analysis),
+      tip: postureTip(analysis, Math.floor(frame.timestamp / TIP_ROTATION_MS)),
     };
   }, []);
 
