@@ -104,6 +104,15 @@ export type TrainingSessionResponse = {
   newPersonalBest: boolean;
 };
 
+export type CoachInsightsResponse = {
+  summary: string;
+  tips: string[];
+  focusArea: string | null;
+  /** 'ai' cuando lo generó el modelo de lenguaje, 'rules' cuando se usó el motor de reglas de respaldo. */
+  generatedBy: 'ai' | 'rules';
+  lastSessionAt: string;
+};
+
 export type MatchSet = {
   id: number;
   setNumber: number;
